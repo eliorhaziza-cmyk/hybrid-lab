@@ -1,0 +1,10 @@
+<!doctype html>
+<html>
+  <head><title>{{ ansible_facts['hostname'] }}</title></head>
+  <body>
+    <h1>{{ ansible_facts['hostname'] }}</h1>
+    <p>On-prem lab server, configured by Ansible.</p>
+    <p>Address: {{ ansible_facts['default_ipv4']['address'] | default('n/a') }}</p>
+  </body>
+</html>
+<!-- {{ ansible_managed }} -->

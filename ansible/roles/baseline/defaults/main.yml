@@ -1,0 +1,10 @@
+---
+baseline_timezone: UTC
+baseline_packages:
+  - curl
+  - vim
+  - htop
+  - chrony
+  - dnsutils
+  - traceroute
+  - net-tools

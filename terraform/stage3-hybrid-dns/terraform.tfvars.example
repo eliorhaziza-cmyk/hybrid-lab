@@ -1,0 +1,7 @@
+home_public_ip = "203.0.113.10" # replace with the output of: curl ifconfig.me
+region         = "eu-central-1"
+tunnel1_psk    = "ChangeMe_tunnel1_Psk_32chars_min"
+tunnel2_psk    = "ChangeMe_tunnel2_Psk_32chars_min"
+
+# Stage 3 (hybrid DNS)
+ssh_public_key = "ssh-ed25519 AAAA... paste the Ubuntu VM public key here"

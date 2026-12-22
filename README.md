@@ -1,0 +1,254 @@
+# Hybrid Lab: On-Prem (VMware + pfSense) to AWS Site-to-Site VPN
+
+A home lab that imitates "experience with on-premise infrastructure" for a cloud / network cloud engineer role.
+An on-prem network (VMware Workstation, pfSense firewall/router, Ubuntu server) is connected to an AWS VPC
+over an IPsec VPN (IKEv2, routed VTI). The AWS side is built with Terraform.
+
+
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph ONPREM["On-prem: Lenovo T480, VMware Workstation 17 Pro"]
+        U["Ubuntu Server<br/>10.10.1.100"]
+        L1["VMnet2 - LAN1<br/>10.10.1.0/24"]
+        L2["VMnet3 - LAN2<br/>10.10.2.0/24"]
+        P["pfSense<br/>LAN 10.10.1.1 / LAN2 10.10.2.1<br/>WAN 10.100.102.x"]
+        U --- L1 --- P
+        L2 --- P
+    end
+
+    R["Home router<br/>10.100.102.1 (NAT)"]
+    P ---|"VMnet0 bridged WAN"| R
+
+    subgraph AWS["AWS eu-central-1"]
+        VGW["Virtual Private Gateway"]
+        subgraph VPC["VPC 10.20.0.0/16"]
+            EC2["Test EC2<br/>10.20.1.125"]
+        end
+        VGW --- EC2
+    end
+
+    R <==>|"IPsec IKEv2 tunnel (NAT-T)<br/>inside /30 in 169.254.0.0/16"| VGW
+```
+
+## Repository layout
+```
+terraform/
+  stage2-bgp/          VPN with two tunnels and BGP (the base lab, unchanged by Stage 3)
+  stage3-hybrid-dns/   Same stack plus hybrid DNS (Route 53 Resolver) in dns.tf
+docs/TROUBLESHOOTING.md
+```
+Each folder is a complete, independent Terraform stack with its own state. Apply **one at a time**:
+destroy `stage2-bgp` before applying `stage3-hybrid-dns`, and the other way round.
+The inside tunnel networks and pre-shared keys are the same in both, so pfSense only needs the two
+Remote Gateway IPs updated after each apply.
+
+## Tools and versions
+| Item | Value |
+|---|---|
+| Host | Lenovo T480, i7-8550U, 16 GB RAM, SSD |
+| Hypervisor | VMware Workstation 17 Pro |
+| Firewall/router | pfSense CE 2.9.x (VM: 2 vCPU, 2-4 GB RAM, 16 GB disk, 3 NICs) |
+| Server | Ubuntu Server 24.04 LTS |
+| IaC | Terraform with the AWS provider ~> 5.0 |
+| Cloud | AWS Site-to-Site VPN (static routing), t3.micro test instance |
+
+## IP plan
+| Network | CIDR |
+|---|---|
+| On-prem LAN1 (servers) | 10.10.1.0/24 |
+| On-prem LAN2 | 10.10.2.0/24 |
+| AWS VPC | 10.20.0.0/16 |
+| AWS private subnet | 10.20.1.0/24 |
+| Tunnel inside addresses | 169.254.x.x /30 (assigned by AWS per tunnel) |
+
+## Build steps
+
+### 1. VMware virtual networks
+Edit > Virtual Network Editor (run as admin):
+- VMnet0: bridged to the physical Ethernet adapter (pfSense WAN)
+- VMnet2: host-only, 10.10.1.0/24, DHCP off (LAN1)
+- VMnet3: host-only, 10.10.2.0/24, DHCP off (LAN2)
+- Set the Windows host adapter for VMnet2 to 10.10.1.2 so it does not clash with pfSense at 10.10.1.1.
+
+### 2. pfSense VM
+1. VM: guest OS FreeBSD 64-bit, 2 vCPU, 2 GB RAM, 16 GB disk, NICs on VMnet0 (WAN), VMnet2 (LAN), VMnet3 (OPT1).
+2. Install with the Netgate installer (it downloads the base system, so the WAN needs internet), then disconnect the ISO and reboot.
+3. Console option 2: LAN = 10.10.1.1/24, DHCP range 10.10.1.100-200.
+4. Web UI https://10.10.1.1, run the wizard. Untick "Block RFC1918 private networks" on WAN (the WAN is a private home network).
+5. Interfaces: add OPT1 as LAN2 (10.10.2.1/24), add a pass rule and a DHCP range (10.10.2.100-200).
+
+### 3. Ubuntu server VM
+Ubuntu Server 24.04 on VMnet2. It gets 10.10.1.x from pfSense. Verify:
+```bash
+ping -c3 10.10.1.1
+ping -c3 8.8.8.8
+ping -c3 google.com
+curl ifconfig.me      # must equal the public IP you will use as the Customer Gateway
+```
+
+### 4. Check the public IP (no CGNAT)
+Compare the public IP seen from the VM, the router WAN page and any other machine. They must match, and the router WAN IP must not be a private or 100.64.0.0/10 address. Turn off any proxy or VPN first.
+
+### 5. AWS (Terraform)
+```bash
+cd terraform/stage2-bgp
+cp terraform.tfvars.example terraform.tfvars     # set home_public_ip
+aws login                                        # or aws configure
+terraform init
+terraform validate
+terraform plan                                   # 12 resources
+terraform apply
+terraform output
+terraform output -raw tunnel1_psk                # keep private
+```
+If Terraform reports no credentials or ExpiredToken (PowerShell):
+```powershell
+Remove-Item Env:AWS_ACCESS_KEY_ID, Env:AWS_SECRET_ACCESS_KEY, Env:AWS_SESSION_TOKEN -ErrorAction SilentlyContinue
+aws login
+aws configure export-credentials --format powershell | Invoke-Expression
+```
+
+### 6. pfSense IPsec tunnel (tunnel 1)
+Phase 1 (VPN > IPsec > Tunnels):
+- IKEv2, interface WAN, remote gateway = `tunnel1_aws_ip`
+- Mutual PSK; My identifier = IP address = your public IP; Peer identifier = peer IP address
+- AES-256, SHA-256, DH 14, lifetime 28800, DPD on, NAT-T auto
+
+Phase 2:
+- Mode: Routed (VTI), local address = `tunnel1_cgw_inside`, remote address = `tunnel1_aws_inside`
+- ESP, AES-256, SHA-256, PFS 14, lifetime 3600
+
+Then:
+- Interfaces: assign `ipsec1` and enable it (name it AWS_VTI). Its IP comes from Phase 2, not the interface page.
+- pfSense auto-creates the gateway (e.g. AWS_VTI_VTIV4). Do not add another.
+- Static route: 10.20.0.0/16 via that gateway.
+- Firewall > Rules > IPsec: pass 10.20.0.0/16 <-> 10.10.0.0/16.
+- Status > IPsec > Connect VPN. AWS shows tunnel 1 UP (tunnel 2 stays DOWN until configured).
+
+### 7. Verify
+```bash
+ping -c3 <ec2_private_ip>
+traceroute -n <ec2_private_ip>     # first hop 10.10.1.1
+```
+
+### 8. Clean up (the VPN costs about $0.05/hour while it exists)
+```bash
+terraform destroy
+```
+Re-applying creates new tunnel IPs, inside addresses and PSK. Update them in pfSense.
+
+## Stage 2: dual tunnels and BGP
+
+The static-route VPN was upgraded to two IPsec tunnels with dynamic routing (BGP).
+
+```mermaid
+flowchart LR
+    subgraph ONPREM["On-prem: T480, VMware Workstation"]
+        U["Ubuntu Server<br/>10.10.1.100"]
+        P["pfSense + FRR<br/>AS 65000<br/>LAN 10.10.1.1 / LAN2 10.10.2.1"]
+        U --- P
+    end
+    R["Home router<br/>NAT"]
+    P --- R
+    subgraph AWS["AWS eu-central-1 (AS 64512)"]
+        VGW["Virtual Private Gateway"]
+        EC2["Test EC2<br/>10.20.1.x"]
+        VGW --- EC2
+    end
+    R ==>|"Tunnel 1 IPsec + BGP<br/>169.254.10.2 to .1"| VGW
+    R ==>|"Tunnel 2 IPsec + BGP<br/>169.254.11.2 to .1"| VGW
+```
+
+### What was built
+- Terraform: `static_routes_only = false`, tunnel 2 with the same IKEv2 / AES256 / SHA2-256 / DH14 settings, pinned tunnel inside CIDRs (`169.254.10.0/30`, `169.254.11.0/30`) and pre-shared keys (kept in `terraform.tfvars`, not committed), new outputs for tunnel 2 and the AWS ASN.
+- pfSense: second Phase 1 / Phase 2 (routed VTI) with its own interface and gateway, FRR package installed.
+- BGP: local AS 65000, router ID 10.10.1.1, two neighbors (`169.254.10.1`, `169.254.11.1`, remote AS 64512), advertising `10.10.1.0/24` and `10.10.2.0/24`. The static route to the VPC was removed.
+
+### Result
+- Both BGP sessions are Established.
+- pfSense learns `10.20.0.0/16` from AWS via BGP; AWS learns the two lab LANs through route propagation.
+
+### Route exchange
+| Direction | Prefixes |
+|---|---|
+| pfSense to AWS | 10.10.1.0/24, 10.10.2.0/24 |
+| AWS to pfSense | 10.20.0.0/16 |
+
+### Failover test
+Method: with a continuous ping running from the Ubuntu VM to the test EC2 instance, tunnel 1 (the active path) was taken down from Status > IPsec > Disconnect. pfSense refuses to disable a Phase 1 that has an active VTI Phase 2 with an assigned interface, so disconnecting from the status page was used instead.
+
+Checks and result:
+- `show ip route 10.20.0.0/16` moved to the other tunnel's next hop (`169.254.11.1` via `ipsec2`).
+- `show ip bgp summary` showed the failed neighbor down and the other neighbor still established.
+- Connectivity to the EC2 instance recovered over the second tunnel, and returned to normal after tunnel 1 was reconnected.
+- The advertised routes list contains only the two lab LANs, plus the AWS VPC prefix echoed back to AWS, which AWS ignores (its own AS is in the path). The home network is not advertised.
+
+Add screenshots here (ping output, route before and after, AWS tunnel status), with public IPs and account IDs hidden.
+
+### Rebuild checklist (after each terraform apply)
+Inside addresses and PSKs are pinned, so only the AWS public tunnel IPs change:
+- Phase 1 Remote Gateway for tunnel 1 (`tunnel1_aws_ip`)
+- Phase 1 Remote Gateway for tunnel 2 (`tunnel2_aws_ip`)
+
+### Not done yet
+Preferring tunnel 1 as primary path, hybrid DNS, Ansible, monitoring.
+
+## Stage 3: hybrid DNS (Route 53 Resolver)
+
+Direction	Path:
+
+Lab → AWS	Ubuntu → pfSense Unbound → forwards aws.lab.internal → Route 53 inbound endpoint (ENIs in your VPC, reached over the VPN) → private zone record app.aws.lab.internal → EC2 IP
+
+AWS → Lab	EC2 → VPC resolver → outbound endpoint + forwarding rule for onprem.lab.internal → over the VPN to pfSense 10.10.1.1 → host override ubuntu.onprem.lab.internal → 10.10.1.100
+
+Folder: `terraform/stage3-hybrid-dns` (the Stage 2 stack plus `dns.tf`). Run it instead of `stage2-bgp`, not together with it.
+
+```mermaid
+flowchart LR
+    subgraph ONPREM["On-prem"]
+        U["Ubuntu 10.10.1.100"]
+        P["pfSense Unbound 10.10.1.1<br/>host override: ubuntu.onprem.lab.internal<br/>domain override: aws.lab.internal"]
+        U --> P
+    end
+    subgraph AWS["AWS VPC 10.20.0.0/16"]
+        IN["Resolver INBOUND endpoint<br/>2 ENIs"]
+        OUT["Resolver OUTBOUND endpoint<br/>2 ENIs + rule onprem.lab.internal"]
+        Z["Private zone aws.lab.internal<br/>app -> test EC2"]
+        EC2["Test EC2"]
+        IN --> Z
+        EC2 --> OUT
+    end
+    P -->|"aws.lab.internal via VPN"| IN
+    OUT -->|"onprem.lab.internal via VPN"| P
+```
+
+| Direction | Mechanism |
+|---|---|
+| Lab to AWS | pfSense domain override forwards `aws.lab.internal` to the inbound endpoint IPs |
+| AWS to lab | Resolver rule forwards `onprem.lab.internal` through the outbound endpoint to pfSense `10.10.1.1:53` |
+
+pfSense settings used: DNS Resolver enabled on all interfaces, outgoing interface LAN, host override `ubuntu.onprem.lab.internal` -> `10.10.1.100`, domain override `aws.lab.internal` -> inbound endpoint IP, access list allowing `10.20.0.0/16`, and an IPsec-tab firewall rule allowing `10.20.0.0/16` to the lab networks.
+
+Verified both directions:
+- Lab to AWS: `nslookup app.aws.lab.internal 10.10.1.1` (queried through pfSense) returns the test instance IP.
+- AWS to lab: from the test EC2 (logged in over the tunnel), `resolvectl query ubuntu.onprem.lab.internal` returns `10.10.1.100`; `getent hosts app.aws.lab.internal` returns the instance IP from the private zone.
+
+Cost note: Resolver endpoints bill per ENI-hour (four ENIs here), so run this stack only for test sessions and destroy it afterwards.
+
+## Problems hit and fixes
+See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
+## Next steps
+1. Primary/backup path preference (local preference)
+2. Hybrid DNS (Route 53 Resolver)
+3. Ansible for the VMs
+4. Prometheus and Grafana monitoring across both sides
+5. Optional: Proxmox/KVM, k3s, Active Directory with Entra sync, backups to S3
+
+## Security notes
+- `terraform.tfvars`, state files and the pre-shared key must never be committed (see `.gitignore`).
+- Do not publish your real public IP, AWS account ID or access keys. Use placeholders in screenshots.
+- Delete or rotate IAM access keys when the lab is finished and keep MFA on.

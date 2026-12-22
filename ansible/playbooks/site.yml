@@ -1,0 +1,7 @@
+---
+- name: Configure on-prem lab servers
+  hosts: onprem
+  become: true
+  roles:
+    - baseline
+    - web

@@ -18,6 +18,8 @@
     name: chrony
     state: started
     enabled: true
+  # In --check mode chrony is not installed yet, so the service lookup fails; that is expected.
+  ignore_errors: "{{ ansible_check_mode }}"
 
 - name: Message of the day
   ansible.builtin.copy:

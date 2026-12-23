@@ -35,6 +35,7 @@ flowchart LR
 
 ## Repository layout
 ```
+ansible/               Stage 4: roles and playbook for the on-prem Ubuntu VM
 terraform/
   stage2-bgp/          VPN with two tunnels and BGP (the base lab, unchanged by Stage 3)
   stage3-hybrid-dns/   Same stack plus hybrid DNS (Route 53 Resolver) in dns.tf
@@ -270,15 +271,42 @@ Verified both directions:
 
 Cost note: Resolver endpoints bill per ENI-hour (four ENIs here), so run this stack only for test sessions and destroy it afterwards.
 
+## Stage 4: configuration management (Ansible)
+
+Terraform builds the AWS side; Ansible configures the on-prem servers. The playbook runs on the Ubuntu VM against itself (`ansible_connection=local`), pulled straight from this repo.
+
+Folder: `ansible/` (inventory, `playbooks/site.yml`, roles `baseline` and `web`).
+
+| Role | What it does |
+|---|---|
+| `baseline` | Updates the apt cache, installs curl, vim, htop, chrony, dnsutils, traceroute and net-tools, sets the timezone to `Etc/UTC`, keeps chrony running, writes the MOTD |
+| `web` | Installs nginx, deploys a templated landing page, keeps nginx running and enabled, reloads it through a handler when the page changes |
+
+Run (on the Ubuntu VM):
+```bash
+sudo apt update && sudo apt install -y ansible git
+git clone https://github.com/eliorhaziza-cmyk/hybrid-lab.git
+cd hybrid-lab/ansible
+ansible all -m ping
+ansible-playbook playbooks/site.yml --check --diff -K   # dry run
+ansible-playbook playbooks/site.yml -K                  # apply
+ansible-playbook playbooks/site.yml -K                  # again: changed=0
+```
+
+Verified:
+- Dry run: `failed=0`, nothing modified.
+- First apply: packages installed, timezone, chrony, MOTD, nginx and landing page configured.
+- Second apply: `ok=9 changed=0 failed=0`, which shows the playbook is idempotent.
+- `curl http://localhost` returns the Ansible-managed page; `systemctl is-active nginx chrony` reports `active` for both.
+
 ## Problems hit and fixes
 See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Next steps
 1. Primary/backup path preference (local preference)
-2. Hybrid DNS (Route 53 Resolver)
-3. Ansible for the VMs
-4. Prometheus and Grafana monitoring across both sides
-5. Optional: Proxmox/KVM, k3s, Active Directory with Entra sync, backups to S3
+2. Extend Ansible to more hosts, including the EC2 instance
+3. Prometheus and Grafana monitoring across both sides
+4. Optional: Proxmox/KVM, k3s, Active Directory with Entra sync, backups to S3
 
 ## Security notes
 - `terraform.tfvars`, state files and the pre-shared key must never be committed (see `.gitignore`).

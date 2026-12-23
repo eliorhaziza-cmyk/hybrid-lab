@@ -53,3 +53,10 @@ Problems hit while building the lab, with cause and fix.
 | 30 | A third Resolver endpoint existed in AWS that Terraform did not manage | Same interrupted apply; it keeps billing | Deleted it with `aws route53resolver delete-resolver-endpoint` |
 | 31 | `terraform plan` wanted to replace the running EC2 | The SSM AMI parameter pointed at a newer AMI | Added `lifecycle { ignore_changes = [ami] }` |
 | 32 | AWS to lab DNS timed out although queries reached pfSense (packet capture showed requests, no replies) | The IPsec-tab firewall rule destination did not cover `10.10.1.1`, so new inbound connections from AWS were dropped | Corrected the rule destination to the lab networks |
+
+## Stage 4 (Ansible)
+
+| # | Problem | Cause | Fix |
+|---|---|---|---|
+| 33 | Dry run (`--check`) failed on "Could not find the requested service chrony/nginx" | Check mode installs nothing, so the service does not exist yet when the service task looks for it | Added `ignore_errors: "{{ ansible_check_mode }}"` to the service tasks and the nginx reload handler |
+| 34 | Timezone task would report `changed` on every run | The VM reports `Etc/UTC` while the default was `UTC` | Set the default to `Etc/UTC` so the second run reports `changed=0` |

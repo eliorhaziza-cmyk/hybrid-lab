@@ -172,13 +172,13 @@ flowchart LR
 - pfSense learns `10.20.0.0/16` from AWS via BGP; AWS learns the two lab LANs through route propagation.
 
 ### Screenshots
-![AWS tunnels status: both tunnels up with BGP routes](docs/images/aws-tunnels-status.png)
+![AWS tunnels status: both tunnels up with BGP routes](terraform/stage3-hybrid-dns/docs/images/aws-tunnels-status.png)
 
-![pfSense IPsec status](docs/images/pfsense-status-ipsec.png)
+![pfSense IPsec status](terraform/stage3-hybrid-dns/docs/images/pfsense-status-ipsec.png)
 
-![BGP summary on pfSense: two established neighbors](docs/images/bgp-summary-pfsense.png)
+![BGP summary on pfSense: two established neighbors](terraform/stage3-hybrid-dns/docs/images/bgp-summary-pfsense.png)
 
-![Lab VMs in VMware](docs/images/vms.png)
+![Lab VMs in VMware](terraform/stage3-hybrid-dns/docs/images/vms.png)
 
 ### Route exchange
 | Direction | Prefixes |
@@ -195,9 +195,9 @@ Checks and result:
 - Connectivity to the EC2 instance recovered over the second tunnel, and returned to normal after tunnel 1 was reconnected.
 - The advertised routes list contains only the two lab LANs, plus the AWS VPC prefix echoed back to AWS, which AWS ignores (its own AS is in the path). The home network is not advertised.
 
-![pfSense route to the VPC after failover, via the second tunnel](docs/images/show-ip-route.png)
+![pfSense route to the VPC after failover, via the second tunnel](terraform/stage3-hybrid-dns/docs/images/show-ip-route.png)
 
-![Ping and traceroute to the EC2 instance during failover](docs/images/ping-trace-towards-ec2.jpg)
+![Ping and traceroute to the EC2 instance during failover](terraform/stage3-hybrid-dns/docs/images/ping-trace-towards-ec2.jpg)
 
 ### Rebuild checklist (after each terraform apply)
 Inside addresses and PSKs are pinned, so only the AWS public tunnel IPs change:
@@ -248,25 +248,25 @@ Verified both directions:
 - AWS to lab: from the test EC2 (logged in over the tunnel), `resolvectl query ubuntu.onprem.lab.internal` returns `10.10.1.100`; `getent hosts app.aws.lab.internal` returns the instance IP from the private zone.
 
 ### Screenshots
-![pfSense DNS Resolver settings](docs/images/pfsense-dns-resolver-config.png)
+![pfSense DNS Resolver settings](terraform/stage3-hybrid-dns/docs/images/pfsense-dns-resolver-config.png)
 
-![pfSense access list allowing the AWS VPC](docs/images/access-list.png)
+![pfSense access list allowing the AWS VPC](terraform/stage3-hybrid-dns/docs/images/access-list.png)
 
-![pfSense host and domain overrides](docs/images/pfsense-dns-config.png)
+![pfSense host and domain overrides](terraform/stage3-hybrid-dns/docs/images/pfsense-dns-config.png)
 
-![Route 53 inbound endpoint](docs/images/aws-dns-inbound-resolver.jpg)
+![Route 53 inbound endpoint](terraform/stage3-hybrid-dns/docs/images/aws-dns-inbound-resolver.jpg)
 
-![Route 53 outbound endpoint](docs/images/aws-dns-resolver-outbound.jpg)
+![Route 53 outbound endpoint](terraform/stage3-hybrid-dns/docs/images/aws-dns-resolver-outbound.jpg)
 
-![Resolver forwarding rule for onprem.lab.internal](docs/images/aws-rule.jpg)
+![Resolver forwarding rule for onprem.lab.internal](terraform/stage3-hybrid-dns/docs/images/aws-rule.jpg)
 
-![Lab to AWS: nslookup from Ubuntu](docs/images/nslookup-from-ubuntu-to-ec2.jpg)
+![Lab to AWS: nslookup from Ubuntu](terraform/stage3-hybrid-dns/docs/images/nslookup-from-ubuntu-to-ec2.jpg)
 
-![DNS queries from AWS arriving at pfSense over IPsec](docs/images/packet-capture.png)
+![DNS queries from AWS arriving at pfSense over IPsec](terraform/stage3-hybrid-dns/docs/images/packet-capture.png)
 
-![AWS to lab: resolving ubuntu.onprem.lab.internal from the EC2 instance](docs/images/dns-aws-to-on-prem-lab.jpg)
+![AWS to lab: resolving ubuntu.onprem.lab.internal from the EC2 instance](terraform/stage3-hybrid-dns/docs/images/dns-aws-to-on-prem-lab.jpg)
 
-![Resolving the private zone from the EC2 instance](docs/images/aws-dns-resolve-from-aws.jpg)
+![Resolving the private zone from the EC2 instance](terraform/stage3-hybrid-dns/docs/images/aws-dns-resolve-from-aws.jpg)
 
 Cost note: Resolver endpoints bill per ENI-hour (four ENIs here), so run this stack only for test sessions and destroy it afterwards.
 

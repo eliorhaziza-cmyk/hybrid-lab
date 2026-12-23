@@ -16,3 +16,5 @@
     name: nginx
     state: started
     enabled: true
+  # In --check mode nginx is not installed yet, so the service lookup fails; that is expected.
+  ignore_errors: "{{ ansible_check_mode }}"

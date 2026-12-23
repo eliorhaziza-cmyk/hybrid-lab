@@ -171,6 +171,15 @@ flowchart LR
 - Both BGP sessions are Established.
 - pfSense learns `10.20.0.0/16` from AWS via BGP; AWS learns the two lab LANs through route propagation.
 
+### Screenshots
+![AWS tunnels status: both tunnels up with BGP routes](docs/images/aws-tunnels-status.png)
+
+![pfSense IPsec status](docs/images/pfsense-status-ipsec.png)
+
+![BGP summary on pfSense: two established neighbors](docs/images/bgp-summary-pfsense.png)
+
+![Lab VMs in VMware](docs/images/vms.png)
+
 ### Route exchange
 | Direction | Prefixes |
 |---|---|
@@ -186,7 +195,9 @@ Checks and result:
 - Connectivity to the EC2 instance recovered over the second tunnel, and returned to normal after tunnel 1 was reconnected.
 - The advertised routes list contains only the two lab LANs, plus the AWS VPC prefix echoed back to AWS, which AWS ignores (its own AS is in the path). The home network is not advertised.
 
-Add screenshots here (ping output, route before and after, AWS tunnel status), with public IPs and account IDs hidden.
+![pfSense route to the VPC after failover, via the second tunnel](docs/images/show-ip-route.png)
+
+![Ping and traceroute to the EC2 instance during failover](docs/images/ping-trace-towards-ec2.jpg)
 
 ### Rebuild checklist (after each terraform apply)
 Inside addresses and PSKs are pinned, so only the AWS public tunnel IPs change:
@@ -235,6 +246,27 @@ pfSense settings used: DNS Resolver enabled on all interfaces, outgoing interfac
 Verified both directions:
 - Lab to AWS: `nslookup app.aws.lab.internal 10.10.1.1` (queried through pfSense) returns the test instance IP.
 - AWS to lab: from the test EC2 (logged in over the tunnel), `resolvectl query ubuntu.onprem.lab.internal` returns `10.10.1.100`; `getent hosts app.aws.lab.internal` returns the instance IP from the private zone.
+
+### Screenshots
+![pfSense DNS Resolver settings](docs/images/pfsense-dns-resolver-config.png)
+
+![pfSense access list allowing the AWS VPC](docs/images/access-list.png)
+
+![pfSense host and domain overrides](docs/images/pfsense-dns-config.png)
+
+![Route 53 inbound endpoint](docs/images/aws-dns-inbound-resolver.jpg)
+
+![Route 53 outbound endpoint](docs/images/aws-dns-resolver-outbound.jpg)
+
+![Resolver forwarding rule for onprem.lab.internal](docs/images/aws-rule.jpg)
+
+![Lab to AWS: nslookup from Ubuntu](docs/images/nslookup-from-ubuntu-to-ec2.jpg)
+
+![DNS queries from AWS arriving at pfSense over IPsec](docs/images/packet-capture.png)
+
+![AWS to lab: resolving ubuntu.onprem.lab.internal from the EC2 instance](docs/images/dns-aws-to-on-prem-lab.jpg)
+
+![Resolving the private zone from the EC2 instance](docs/images/aws-dns-resolve-from-aws.jpg)
 
 Cost note: Resolver endpoints bill per ENI-hour (four ENIs here), so run this stack only for test sessions and destroy it afterwards.
 

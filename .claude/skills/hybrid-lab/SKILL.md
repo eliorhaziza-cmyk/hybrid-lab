@@ -48,6 +48,14 @@ Only the two AWS tunnel public IPs change. Update pfSense Phase 1 Remote Gateway
 ## Cost and cleanup
 - VPN about $0.05 per connection-hour. Resolver endpoints about $0.125 per ENI-hour (4 ENIs, about $0.50/h). Destroy when not testing (`terraform destroy`), then check the AWS Billing page and look for stray endpoints.
 
+## Backup and recovery
+- A VMware snapshot is stored inside the VM folder, so deleting the VM deletes it. It is not a backup.
+- **pfSense:** Diagnostics > Backup & Restore, download the config XML after every important change. It contains the PSKs: keep it outside the repo (`.gitignore` blocks `config-*.xml`), in a password manager or on an encrypted disk. Restore on a fresh install after the console interface assignment, then fix NIC order if needed and update the two AWS Remote Gateway IPs.
+- **VM copies:** power off, copy the VM folder (`.vmx`/`.vmdk`) or File > Export to OVF, keep one copy off the T480.
+- **Ubuntu:** reinstall the OS, set network/user, install ansible + git, clone the repo, run `playbooks/site.yml`. Manual changes not in a role are lost, so add them to a role.
+- **Rebuild order:** VMware networks (VMnet0 bridged, VMnet2/VMnet3 host-only), pfSense (VM copy or install + config XML), Ubuntu + Ansible, `terraform apply` with the private tfvars, update the two Remote Gateway IPs, verify BGP/routes/ping/DNS.
+- pfSense (VTI IPsec, FRR BGP, DNS overrides, firewall rules) is not automated; its recovery relies on the config XML.
+
 ## Security rules (always)
 - Never commit `terraform.tfvars`, `*.tfstate*`, `.terraform/`, keys or PSKs. Only `.example` tfvars are tracked.
 - Never print or ask for PSKs, access keys or the home public IP in chat; do not put them in commands that echo to output.

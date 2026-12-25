@@ -4,4 +4,9 @@
 terraform.tfvars
 crash.log
 .DS_Store
-.DS_Store
+# pfSense config backups contain pre-shared keys; VM images and captures are large/private
+config-*.xml
+*.ova
+*.ovf
+*.vmdk
+*.pcap

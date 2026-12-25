@@ -300,6 +300,39 @@ Verified:
 - Second apply: `ok=9 changed=0 failed=0`, which shows the playbook is idempotent.
 - `curl http://localhost` returns the Ansible-managed page; `systemctl is-active nginx chrony` reports `active` for both.
 
+## Backup and recovery
+
+A VMware snapshot is not a backup: it is stored inside the VM's own folder, so deleting the VM deletes its snapshots as well. Each part of the lab is recovered a different way.
+
+| Part | What protects it | Recovery |
+|---|---|---|
+| AWS side | Terraform in this repo (`terraform/stage2-bgp` or `stage3-hybrid-dns`) | `terraform apply`, then update the two tunnel public IPs on pfSense |
+| Ubuntu VM | Ansible roles in `ansible/` | Install Ubuntu, set the network and user, install `ansible` and `git`, clone the repo, run `playbooks/site.yml` |
+| pfSense | Exported config XML (kept private) | Install pfSense, assign WAN/LAN/LAN2 to the same NICs, restore the XML |
+| Whole VMs | Copies of the VM folders or OVF exports on another disk | Copy back or import, then power on |
+
+### pfSense configuration backup
+1. Go to Diagnostics > Backup & Restore, choose "Backup area: All", download the configuration XML.
+2. Repeat after every change that matters (new tunnel, BGP, DNS or firewall rules).
+3. The file contains the pre-shared keys, so **never commit it**. Store it outside the repo, on an encrypted disk, or in a password manager. `.gitignore` blocks the default pfSense file name (`config-*.xml`), but still keep it out of the repository folder.
+4. Restore: on a fresh install, finish the console interface assignment first, then Diagnostics > Backup & Restore > Restore configuration. If the NIC order differs, fix the interface assignments afterwards.
+5. After a restore, the AWS tunnel public IPs may no longer match a rebuilt AWS stack. Update both Remote Gateway values, then check `show ip bgp summary`.
+
+### VM copies
+- Shut the VM down, then copy its folder (the `.vmx` and `.vmdk` files) to another disk, or use File > Export to OVF.
+- A copy of a running or snapshotted VM can be inconsistent, so power off first.
+- Keep at least one copy off the T480.
+
+### Rebuild order after losing everything local
+1. Recreate the VMware virtual networks (VMnet2 and VMnet3 host-only, VMnet0 bridged).
+2. Restore the pfSense VM (VM copy or fresh install plus config XML).
+3. Restore or rebuild the Ubuntu VM and run the Ansible playbook.
+4. `terraform apply` from this repo, using your private `terraform.tfvars`.
+5. Update the two Remote Gateway IPs on pfSense, then verify BGP, routes, ping and DNS.
+
+### What is not automated
+pfSense (IPsec VTI, FRR BGP, DNS overrides, firewall rules) is configured through the web interface, so its recovery relies on the config XML. Anything set by hand on Ubuntu and not written into an Ansible role would be lost, so new manual changes should be added to a role.
+
 ## Problems hit and fixes
 See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 

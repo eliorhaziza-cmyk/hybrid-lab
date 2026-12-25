@@ -40,6 +40,7 @@ terraform/
   stage2-bgp/          VPN with two tunnels and BGP (the base lab, unchanged by Stage 3)
   stage3-hybrid-dns/   Same stack plus hybrid DNS (Route 53 Resolver) in dns.tf
 docs/TROUBLESHOOTING.md
+.claude/skills/hybrid-lab/   Claude Code skill that captures this lab's workflow and gotchas
 ```
 Each folder is a complete, independent Terraform stack with its own state. Apply **one at a time**:
 destroy `stage2-bgp` before applying `stage3-hybrid-dns`, and the other way round.

@@ -330,6 +330,15 @@ A VMware snapshot is not a backup: it is stored inside the VM's own folder, so d
 4. `terraform apply` from this repo, using your private `terraform.tfvars`.
 5. Update the two Remote Gateway IPs on pfSense, then verify BGP, routes, ping and DNS.
 
+### Recover the Ubuntu VM from this repo
+Reinstall Ubuntu Server (hostname `ubuntu-lan1`, NIC on VMnet2, address 10.10.1.100, ideally a static DHCP mapping in pfSense), then:
+```bash
+sudo apt update && sudo apt install -y git
+git clone https://github.com/eliorhaziza-cmyk/hybrid-lab.git
+bash hybrid-lab/ansible/bootstrap.sh
+```
+Restored: everything defined in the Ansible roles. Not restored: personal files, `~/.ssh` keys (keep a private backup of the EC2 private key) and manual changes that were never added to a role.
+
 ### What is not automated
 pfSense (IPsec VTI, FRR BGP, DNS overrides, firewall rules) is configured through the web interface, so its recovery relies on the config XML. Anything set by hand on Ubuntu and not written into an Ansible role would be lost, so new manual changes should be added to a role.
 

@@ -52,7 +52,7 @@ Only the two AWS tunnel public IPs change. Update pfSense Phase 1 Remote Gateway
 - A VMware snapshot is stored inside the VM folder, so deleting the VM deletes it. It is not a backup.
 - **pfSense:** Diagnostics > Backup & Restore, download the config XML after every important change. It contains the PSKs: keep it outside the repo (`.gitignore` blocks `config-*.xml`), in a password manager or on an encrypted disk. Restore on a fresh install after the console interface assignment, then fix NIC order if needed and update the two AWS Remote Gateway IPs.
 - **VM copies:** power off, copy the VM folder (`.vmx`/`.vmdk`) or File > Export to OVF, keep one copy off the T480.
-- **Ubuntu:** reinstall the OS, set network/user, install ansible + git, clone the repo, run `playbooks/site.yml`. Manual changes not in a role are lost, so add them to a role.
+- **Ubuntu:** reinstall the OS, set network/user (10.10.1.100, ideally a static DHCP mapping in pfSense), install git, clone the repo, run `bash hybrid-lab/ansible/bootstrap.sh` (installs ansible, applies the playbook twice). Personal files and `~/.ssh` keys (EC2 private key) are not restored. Manual changes not in a role are lost, so add them to a role.
 - **Rebuild order:** VMware networks (VMnet0 bridged, VMnet2/VMnet3 host-only), pfSense (VM copy or install + config XML), Ubuntu + Ansible, `terraform apply` with the private tfvars, update the two Remote Gateway IPs, verify BGP/routes/ping/DNS.
 - pfSense (VTI IPsec, FRR BGP, DNS overrides, firewall rules) is not automated; its recovery relies on the config XML.
 

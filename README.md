@@ -300,6 +300,8 @@ Verified:
 - Second apply: `ok=9 changed=0 failed=0`, which shows the playbook is idempotent.
 - `curl http://localhost` returns the Ansible-managed page; `systemctl is-active nginx chrony` reports `active` for both.
 
+Recovery tested on 2026-12-27 on the lab VM after reverting it to a VMware snapshot taken before Ansible was used (no repo clone, nginx and the baseline packages missing): `git clone` then `bash hybrid-lab/ansible/bootstrap.sh` gave `changed=5` on the first run and `changed=0` on the second, with the landing page served and nginx and chrony active. The Ubuntu `ansible` package (not only `ansible-core`) is used because it bundles the `community.general` collection that the timezone task needs.
+
 ## Backup and recovery
 
 A VMware snapshot is not a backup: it is stored inside the VM's own folder, so deleting the VM deletes its snapshots as well. Each part of the lab is recovered a different way.

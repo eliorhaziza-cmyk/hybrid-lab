@@ -1,8 +1,13 @@
 # {{ ansible_managed }}
 apiVersion: 1
+# Recreate the data source so its fixed uid can change safely on an existing install.
+deleteDatasources:
+  - name: Prometheus
+    orgId: 1
 datasources:
   - name: Prometheus
     type: prometheus
+    uid: prometheus
     access: proxy
     url: http://localhost:9090
     isDefault: true

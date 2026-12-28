@@ -37,19 +37,19 @@
   # In --check mode the Grafana repository is not really added, so the package lookup fails; that is expected.
   ignore_errors: "{{ ansible_check_mode }}"
 
-- name: Create the systemd drop-in directory for the blackbox exporter
+- name: Allow unprivileged ICMP sockets (the blackbox exporter runs as a normal user)
+  ansible.posix.sysctl:
+    name: net.ipv4.ping_group_range
+    value: "0 2147483647"
+    sysctl_file: /etc/sysctl.d/99-ping-group.conf
+    sysctl_set: true
+    state: present
+    reload: true
+
+- name: Remove the ineffective CAP_NET_RAW systemd drop-in from an earlier version of this role
   ansible.builtin.file:
     path: /etc/systemd/system/prometheus-blackbox-exporter.service.d
-    state: directory
-    mode: "0755"
-
-- name: Allow the blackbox exporter to send ICMP (raw sockets) as an unprivileged user
-  ansible.builtin.copy:
-    dest: /etc/systemd/system/prometheus-blackbox-exporter.service.d/cap-net-raw.conf
-    content: |
-      [Service]
-      AmbientCapabilities=CAP_NET_RAW
-    mode: "0644"
+    state: absent
   notify: Reload systemd and restart blackbox exporter
 
 - name: Configure the blackbox exporter modules

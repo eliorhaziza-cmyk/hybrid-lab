@@ -16,3 +16,11 @@
     name: grafana-server
     state: restarted
   ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Reload systemd and restart blackbox exporter
+  ansible.builtin.systemd:
+    name: prometheus-blackbox-exporter
+    state: restarted
+    daemon_reload: true
+  ignore_errors: "{{ ansible_check_mode }}"
+

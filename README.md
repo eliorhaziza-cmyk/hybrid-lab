@@ -36,7 +36,7 @@ flowchart LR
 ```
 ansible/               Stage 4: roles and playbook for the on-prem Ubuntu VM
 terraform/
-  stage2-bgp/          VPN with two tunnels and BGP by static IPs set (the base lab, unchanged by Stage 3)
+  stage2-bgp/          VPN with two tunnels connected to BGP by static IPs set (the base lab, unchanged by Stage 3)
   stage3-hybrid-dns/   Same stack plus hybrid DNS (Route 53 Resolver) in dns.tf
 
 Hybrid DNS on AWS lets on-premises networks and Amazon VPCs resolve each other's private domains bidirectionally—usually using Amazon Route 53 Resolver endpoints over AWS Direct Connect or Site-to-Site VPN, as detailed in the AWS Prescriptive Guidance multi-account hybrid DNS pattern.

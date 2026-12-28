@@ -213,7 +213,7 @@ Hybrid DNS, Ansible, monitoring and the primary/backup preference were added in 
 
 Direction	Path:
 
-Lab → AWS	Ubuntu → pfSense Unbound → forwards aws.lab.internal → Route 53 inbound endpoint (ENIs in your VPC, reached over the VPN) → private zone record app.aws.lab.internal → EC2 IP
+Lab → AWS	Ubuntu → pfSense Inbound → forwards aws.lab.internal → Route 53 inbound endpoint (ENIs in your VPC, reached over the VPN) → private zone record app.aws.lab.internal → EC2 IP
 
 AWS → Lab	EC2 → VPC resolver → outbound endpoint + forwarding rule for onprem.lab.internal → over the VPN to pfSense 10.10.1.1 → host override ubuntu.onprem.lab.internal → 10.10.1.100
 

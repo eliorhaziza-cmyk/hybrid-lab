@@ -2,10 +2,11 @@
 # Lab-side monitoring: Prometheus, node exporter, blackbox exporter and Grafana on the Ubuntu VM.
 monitoring_pfsense_ip: 10.10.1.1
 
-# Private IP of the test EC2 instance. It changes after every terraform apply, so override it:
-#   ansible-playbook playbooks/site.yml -K -e monitoring_ec2_ip=10.20.1.101
+# Private IP of the test EC2 instance. Terraform pins it to 10.20.1.50 (variable ec2_private_ip), so it
+# normally stays the same; override it only if you changed that variable:
+#   ansible-playbook playbooks/site.yml -K -e monitoring_ec2_ip=10.20.1.60
 # Leave empty to skip the EC2 probe.
-monitoring_ec2_ip: ""
+monitoring_ec2_ip: "10.20.1.50"
 
 # DNS server that the hybrid DNS probes ask (pfSense Unbound) and the names to resolve through it.
 monitoring_dns_server: 10.10.1.1

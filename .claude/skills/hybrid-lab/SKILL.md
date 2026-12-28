@@ -27,8 +27,10 @@ Read the repo's `README.md` and `docs/TROUBLESHOOTING.md` (34 numbered problems 
 4. `ansible/`: roles `baseline` and `web`, inventory `ubuntu-lan1 ansible_connection=local`.
 5. BGP path policy (pfSense only): `PRIMARY-IN` local-pref 200 inbound on 169.254.10.1, `BACKUP-OUT` AS-path prepend `65000 65000 65000` outbound on 169.254.11.1. In the route-map form set AS Path Action to the prepend option, not Match. Prove the path with `tcpdump -ni enc0 icmp and host <EC2 IP>` and match SPIs to Status > IPsec > SADs; interface counters are unreliable (dpinger pings on ipsec2). Failover gap about 23 s (BGP hold time).
 
+6. Monitoring (Ansible role `monitoring`): Prometheus :9090 (classic UI under /classic/), Grafana :3000 (dashboard 'Hybrid lab overview', change the admin password), blackbox exporter :9115 (ICMP needs sysctl net.ipv4.ping_group_range = 0 2147483647), node exporter :9100.
+
 ## Rebuild checklist (after each `terraform apply`)
-Only the two AWS tunnel public IPs change. Update pfSense Phase 1 Remote Gateway for tunnel 1 and tunnel 2, then verify:
+Terraform pins the EC2 private IP (10.20.1.50) and, in Stage 3, the Resolver inbound IPs (10.20.1.10, 10.20.2.10). Only the two AWS tunnel public IPs change. Update pfSense Phase 1 Remote Gateway for tunnel 1 and tunnel 2, then verify:
 - `show ip bgp summary` (both neighbors Established, 169.254.10.1 and 169.254.11.1)
 - `show ip route 10.20.0.0/16` (learned via BGP)
 - ping/traceroute Ubuntu to the EC2 instance

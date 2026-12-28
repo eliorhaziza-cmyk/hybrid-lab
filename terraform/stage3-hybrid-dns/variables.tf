@@ -78,3 +78,20 @@ variable "ssh_public_key" {
   description = "SSH public key (contents of ~/.ssh/id_ed25519.pub on the Ubuntu VM) to log in to the test EC2"
   type        = string
 }
+
+variable "ec2_private_ip" {
+  description = "Fixed private IP for the test EC2 instance (inside subnet_cidr) so it does not change on every rebuild"
+  type        = string
+  default     = "10.20.1.50"
+}
+variable "inbound_resolver_ip1" {
+  description = "Fixed IP of the first Resolver inbound endpoint (inside subnet_cidr)"
+  type        = string
+  default     = "10.20.1.10"
+}
+
+variable "inbound_resolver_ip2" {
+  description = "Fixed IP of the second Resolver inbound endpoint (inside subnet2_cidr)"
+  type        = string
+  default     = "10.20.2.10"
+}

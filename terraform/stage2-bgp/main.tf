@@ -121,6 +121,7 @@ resource "aws_instance" "test" {
   ami                    = data.aws_ssm_parameter.al2023.value
   instance_type          = "t3.micro"
   subnet_id              = aws_subnet.private.id
+  private_ip             = var.ec2_private_ip
   vpc_security_group_ids = [aws_security_group.test.id]
   tags                   = { Name = "hybrid-lab-test" }
 

@@ -76,11 +76,14 @@ resource "aws_route53_resolver_endpoint" "inbound" {
   direction          = "INBOUND"
   security_group_ids = [aws_security_group.dns.id]
 
+  # Fixed IPs so the pfSense domain override for var.aws_domain never needs updating after a rebuild
   ip_address {
     subnet_id = aws_subnet.private.id
+    ip        = var.inbound_resolver_ip1
   }
   ip_address {
     subnet_id = aws_subnet.private2.id
+    ip        = var.inbound_resolver_ip2
   }
 }
 

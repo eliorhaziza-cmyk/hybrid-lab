@@ -68,3 +68,12 @@ Problems hit while building the lab, with cause and fix.
 | 35 | Route-map `BACKUP-OUT` showed `match as-path none` and no set clause, so no prepend appeared in `advertised-routes` | "AS Path Action" was left on "Match AS Path", so the Set AS List value was ignored and the default "none" was saved as a match that matches nothing | Changed the action to the prepend option, saved and applied; checked with `show route-map BACKUP-OUT`, then attached it outbound and ran `clear ip bgp <neighbor> soft out` |
 | 36 | `ipsec2` interface counters grew faster than `ipsec1` during a ping test, suggesting the wrong path | The VTI counters were not reliable for this, and `ipsec2` also carries pfSense gateway monitoring pings (about 2 per second) | Used `tcpdump -ni enc0 ... icmp and host <EC2 IP>` and matched the SPIs to the SAD and Overview pages |
 
+## Stage 6 (monitoring)
+
+| # | Problem | Cause | Fix |
+|---|---|---|---|
+| 37 | `--check` dry run failed on "Install Grafana" ("No package matching 'grafana'") | Check mode adds the Grafana repository only virtually, so the package is not found; the real run worked | Added `ignore_errors: "{{ ansible_check_mode }}"` to that task |
+| 38 | Blackbox ICMP probes returned `probe_success 0` in about 1 ms while `ping` worked | The exporter runs as the unprivileged user `prometheus`; `net.ipv4.ping_group_range` was `1 0` (unprivileged ICMP disabled) and a `CAP_NET_RAW` systemd drop-in did not take effect (`CapAmb` stayed empty) | Set `net.ipv4.ping_group_range = 0 2147483647` persistently with `ansible.posix.sysctl` (file `/etc/sysctl.d/99-ping-group.conf`) and removed the drop-in |
+| 39 | `http://10.10.1.100:9090/targets` returned "404 page not found" | The Ubuntu Prometheus package serves its classic UI under `/classic/` | Used `/classic/graph` and `/classic/targets`, or the API (`/api/v1/targets`) |
+| 40 | The EC2 address, the pfSense DNS override and the monitoring probe changed after every rebuild | AWS assigned the EC2 private IP and the Resolver inbound endpoint IPs from the subnet | Pinned them in Terraform (`ec2_private_ip`, `inbound_resolver_ip1`, `inbound_resolver_ip2`) |
+

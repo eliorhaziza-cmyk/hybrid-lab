@@ -48,3 +48,9 @@ variable "tunnel2_psk" {
   type        = string
   sensitive   = true
 }
+
+variable "ec2_private_ip" {
+  description = "Fixed private IP for the test EC2 instance (inside subnet_cidr) so it does not change on every rebuild"
+  type        = string
+  default     = "10.20.1.50"
+}

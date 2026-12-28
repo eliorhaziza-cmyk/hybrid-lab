@@ -382,6 +382,70 @@ Total for the run: 284 sent, 260 received (8.45% loss), all from the single outa
 - The 23 second gap is roughly the BGP hold time (the sessions wait for missed keepalives). Lowering the keepalive and hold timers on the pfSense neighbors, or using BFD, would shorten it; AWS caps how low the negotiated value can go.
 - Failback is automatic because local preference always favors tunnel 1 once its route returns.
 
+## Stage 6: monitoring (Prometheus and Grafana)
+
+The Ubuntu VM runs the monitoring stack, installed and configured by the `monitoring` Ansible role (`ansible/roles/monitoring/`), so it is rebuilt together with the rest of the VM. It watches both sides of the hybrid lab from the on-prem end.
+
+```mermaid
+flowchart LR
+    subgraph ONPREM["Ubuntu VM 10.10.1.100"]
+        P["Prometheus :9090"]
+        B["Blackbox exporter :9115"]
+        N["Node exporter :9100"]
+        G["Grafana :3000"]
+        P --> B
+        P --> N
+        G --> P
+    end
+    B -->|"ping"| PF["pfSense 10.10.1.1"]
+    B -->|"DNS query"| PF
+    B -->|"ping over the VPN"| EC2["Test EC2 10.20.1.50"]
+```
+
+| Check | How | What it proves |
+|---|---|---|
+| Ping to pfSense | blackbox ICMP probe | The LAN gateway is reachable (about 3 ms) |
+| Ping to the EC2 instance | blackbox ICMP probe | The VPN path and BGP routes work (about 70 ms) |
+| `app.aws.lab.internal` through pfSense | blackbox DNS probe | Lab to AWS DNS works (domain override and inbound endpoint) |
+| `ubuntu.onprem.lab.internal` through pfSense | blackbox DNS probe | pfSense host override answers (the AWS-to-lab direction is tested from the EC2 side) |
+| Ubuntu CPU, memory, disk | node exporter | VM health |
+
+The Grafana dashboard "Hybrid lab overview" is provisioned from the repo (`ansible/roles/monitoring/files/hybrid-lab-dashboard.json`), with a data source of fixed uid `prometheus`.
+
+Run (on the Ubuntu VM):
+```bash
+cd ~/hybrid-lab/ansible
+ansible-playbook playbooks/site.yml -K
+```
+Terraform pins the EC2 private IP to `10.20.1.50`, which is the role's default probe target. Override it with `-e monitoring_ec2_ip=<ip>` only if you changed `ec2_private_ip`.
+
+Verify:
+- `systemctl is-active prometheus prometheus-node-exporter prometheus-blackbox-exporter grafana-server` reports `active` four times.
+- `curl -s "localhost:9115/probe?module=icmp&target=10.10.1.1" | grep probe_success` prints `probe_success 1`.
+- `curl -s localhost:9090/api/v1/targets | grep -o '"health":"[a-z]*"' | sort | uniq -c` shows six targets `up`.
+- Prometheus: `http://10.10.1.100:9090/classic/graph` (this package serves the classic UI under `/classic/`; targets are at `/classic/targets`).
+- Grafana: `http://10.10.1.100:3000`, dashboard "Hybrid lab overview". Change the default `admin` password at first login and never commit it.
+
+Idempotency: the second playbook run reports `changed=0`.
+
+Not done yet:
+- Node exporter on pfSense and on the EC2 instance (needs a security group rule for port 9100 in Terraform).
+- VPN tunnel state from CloudWatch through an exporter (needs AWS credentials).
+- Alert rules.
+
+## Rebuild after terraform destroy and apply
+
+Terraform pins everything it can: the pre-shared keys and inside tunnel networks (`terraform.tfvars`), the EC2 private IP (`ec2_private_ip`, default `10.20.1.50`) and, in the Stage 3 stack, the Resolver inbound endpoint IPs (`inbound_resolver_ip1` and `inbound_resolver_ip2`, defaults `10.20.1.10` and `10.20.2.10`).
+
+What still has to be updated by hand:
+1. The two AWS tunnel public IPs (`terraform output`), in pfSense Phase 1 Remote Gateway for tunnel 1 and tunnel 2. Then Status > IPsec > Connect if a tunnel does not come up by itself.
+2. After a rebuild of an older stack that did not have the pinned addresses: the domain override for `aws.lab.internal` (Stage 3) and the monitoring probe target.
+3. If SSH reports a changed host key for the EC2 address, run `ssh-keygen -R <ip>`.
+
+Then check `show ip bgp summary` (two Established neighbors), `show ip route 10.20.0.0/16`, a ping to the EC2 address, and the "Hybrid lab overview" dashboard.
+
+Changing a pinned IP on a running stack makes Terraform replace the instance or the endpoint, so apply these variables to a freshly applied stack, not to one in use.
+
 ## Backup and recovery
 
 A VMware snapshot is not a backup: it is stored inside the VM's own folder, so deleting the VM deletes its snapshots as well. Each part of the lab is recovered a different way.
@@ -428,9 +492,9 @@ pfSense (IPsec VTI, FRR BGP, DNS overrides, firewall rules) is configured throug
 See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Next steps
-2. Extend Ansible to more hosts, including the EC2 instance
-3. Prometheus and Grafana monitoring across both sides
-4. Optional: Proxmox/KVM, k3s, Active Directory with Entra sync, backups to S3
+1. Extend Ansible to more hosts, including the EC2 instance
+2. Monitoring phase B and C: node exporter on pfSense and EC2, CloudWatch VPN tunnel metrics, alerts
+3. Optional: Proxmox/KVM, k3s, Active Directory with Entra sync, backups to S3
 
 ## Security notes
 - `terraform.tfvars`, state files and the pre-shared key must never be committed (see `.gitignore`).

@@ -430,8 +430,12 @@ Idempotency: the second playbook run reports `changed=0`.
 
 HTTP check: Terraform opens port 80 from the lab networks and starts a small test web page (`lab-web`, Python's built-in web server, because the private VPC has no NAT for package downloads). The blackbox `http_2xx` probe requests `http://<EC2 private IP>/` across the VPN, so no public IP is needed. Two dashboard panels show UP/DOWN, the response time and the HTTP status code.
 
-Validation tests (2026-12-29):
+Validation tests (2026-12-28):
 - Stopping `lab-web` on the EC2 instance turned the HTTP panel to DOWN within a few seconds while both ping targets stayed UP; starting it again restored it within a few seconds. This separates "the web server is down" from "the network is down".
+
+![Grafana dashboard with the HTTP check DOWN after stopping the web service on the EC2 instance, while both ping targets and both DNS checks stay UP](terraform/stage3-hybrid-dns/docs/images/monitoring-http-down.png)
+
+![Grafana dashboard with the HTTP check back to UP after starting the web service again](terraform/stage3-hybrid-dns/docs/images/monitoring-http-up.png)
 
 Note: this check measures availability and response time, not traffic volume. Bytes and requests per second need the node exporter on the EC2 instance (phase B).
 

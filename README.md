@@ -439,6 +439,8 @@ Validation tests (2026-12-28):
 
 Note: this check measures availability and response time, not traffic volume. Bytes and requests per second need the node exporter on the EC2 instance (phase B).
 
+Disk space: the 10 GB root volume reached 90% after the monitoring stack was installed; the unallocated space in the volume group was added to it with `lvextend` (see troubleshooting entry 42). Prometheus data itself stays small (about 19 MB after a day).
+
 Not done yet:
 - Node exporter on pfSense and on the EC2 instance (needs a security group rule for port 9100 in Terraform).
 - VPN tunnel state from CloudWatch through an exporter (needs AWS credentials).
@@ -494,6 +496,8 @@ sudo apt update && sudo apt install -y git
 git clone https://github.com/eliorhaziza-cmyk/hybrid-lab.git
 bash hybrid-lab/ansible/bootstrap.sh
 ```
+After a fresh Ubuntu Server install, check `sudo vgs`: the installer often leaves part of the disk unallocated. If `VFree` shows free space, run `sudo lvextend -r -l +100%FREE /dev/ubuntu-vg/ubuntu-lv` before installing the monitoring stack (Prometheus and Grafana need about 1 GB).
+
 Restored: everything defined in the Ansible roles. Not restored: personal files, `~/.ssh` keys (keep a private backup of the EC2 private key) and manual changes that were never added to a role.
 
 ### What is not automated

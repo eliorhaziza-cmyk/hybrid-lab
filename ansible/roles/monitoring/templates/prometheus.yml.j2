@@ -1,0 +1,63 @@
+# {{ ansible_managed }}
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: node
+    static_configs:
+      - targets:
+          - "localhost:9100"
+{% for t in monitoring_extra_node_targets %}
+          - "{{ t }}"
+{% endfor %}
+
+  - job_name: blackbox_icmp
+    metrics_path: /probe
+    params:
+      module: [icmp]
+    static_configs:
+      - targets:
+          - "{{ monitoring_pfsense_ip }}"
+{% if monitoring_ec2_ip | length > 0 %}
+          - "{{ monitoring_ec2_ip }}"
+{% endif %}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115
+
+  - job_name: blackbox_dns_aws
+    metrics_path: /probe
+    params:
+      module: [dns_aws]
+    static_configs:
+      - targets: ["{{ monitoring_dns_server }}"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115
+
+  - job_name: blackbox_dns_onprem
+    metrics_path: /probe
+    params:
+      module: [dns_onprem]
+    static_configs:
+      - targets: ["{{ monitoring_dns_server }}"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115

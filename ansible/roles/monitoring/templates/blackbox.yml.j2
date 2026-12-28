@@ -1,0 +1,24 @@
+# {{ ansible_managed }}
+modules:
+  icmp:
+    prober: icmp
+    timeout: 5s
+    icmp:
+      preferred_ip_protocol: ip4
+  dns_aws:
+    prober: dns
+    timeout: 5s
+    dns:
+      query_name: "{{ monitoring_dns_aws_name }}"
+      query_type: A
+      preferred_ip_protocol: ip4
+      validate_answer_rrs:
+        fail_if_not_matches_regexp:
+          - ".+"
+  dns_onprem:
+    prober: dns
+    timeout: 5s
+    dns:
+      query_name: "{{ monitoring_dns_onprem_name }}"
+      query_type: A
+      preferred_ip_protocol: ip4

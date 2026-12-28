@@ -105,6 +105,14 @@ resource "aws_security_group" "test" {
     cidr_blocks = var.onprem_cidrs
   }
 
+  ingress {
+    description = "HTTP from on-prem (monitoring probe)"
+    from_port   = 80
+    to_port     = 80
+    protocol    = "tcp"
+    cidr_blocks = var.onprem_cidrs
+  }
+
   egress {
     from_port   = 0
     to_port     = 0
@@ -124,6 +132,25 @@ resource "aws_instance" "test" {
   private_ip             = var.ec2_private_ip
   vpc_security_group_ids = [aws_security_group.test.id]
   tags                   = { Name = "hybrid-lab-test" }
+
+  # No NAT in this private VPC, so no package downloads: serve a test page with the Python that ships on the AMI
+  user_data = <<-EOT
+    #!/bin/bash
+    mkdir -p /srv/www
+    echo "hybrid-lab test EC2" > /srv/www/index.html
+    cat > /etc/systemd/system/lab-web.service <<'UNIT'
+    [Unit]
+    Description=Lab test web page
+    After=network.target
+    [Service]
+    ExecStart=/usr/bin/python3 -m http.server 80 --directory /srv/www
+    Restart=always
+    [Install]
+    WantedBy=multi-user.target
+    UNIT
+    systemctl daemon-reload
+    systemctl enable --now lab-web
+  EOT
 
   # The SSM parameter always points at the newest AMI; do not replace a running test instance for that
   lifecycle {

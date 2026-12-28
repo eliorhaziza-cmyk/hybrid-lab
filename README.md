@@ -243,6 +243,39 @@ flowchart LR
 | Lab to AWS | pfSense domain override forwards `aws.lab.internal` to the inbound endpoint IPs |
 | AWS to lab | Resolver rule forwards `onprem.lab.internal` through the outbound endpoint to pfSense `10.10.1.1:53` |
 
+### How the hybrid DNS flows work
+
+**Unbound** is the DNS software behind pfSense's *DNS Resolver* service (Services > DNS Resolver). It answers lab clients, forwards some domains elsewhere, and holds the host overrides.
+
+**Route 53 Resolver endpoints** connect the two DNS worlds across the VPN. The names describe the direction from AWS's point of view:
+- **Inbound endpoint:** queries come *into* AWS from outside (the lab).
+- **Outbound endpoint:** queries go *out of* AWS to an outside DNS server (the lab).
+
+#### Lab to AWS (inbound endpoint)
+Example: the Ubuntu VM looks up `app.aws.lab.internal`.
+
+1. Ubuntu asks pfSense (`10.10.1.1`), its DNS server, for `app.aws.lab.internal`.
+2. Unbound finds the **domain override** for `aws.lab.internal`, which points to the IPs of the Route 53 inbound endpoint.
+3. Unbound forwards the query over the IPsec tunnel to the inbound endpoint. The access list and the IPsec firewall rule must allow it.
+4. The endpoint (network interfaces in the VPC) passes the query to Route 53, which resolves it from the private hosted zone `aws.lab.internal`.
+5. The answer (the EC2 private IP) returns over the tunnel to Unbound, then to Ubuntu.
+
+#### AWS to lab (outbound endpoint)
+Example: the EC2 instance looks up `ubuntu.onprem.lab.internal`.
+
+1. The EC2 instance asks the VPC's built-in resolver (the Amazon-provided DNS at the VPC base address plus 2).
+2. The resolver matches the **forwarding rule** for `onprem.lab.internal`.
+3. The rule sends the query through the **outbound endpoint** to the target IP `10.10.1.1`, port 53, over the VPN.
+4. pfSense's Unbound answers from its **host override** for `ubuntu.onprem.lab.internal`, which returns `10.10.1.100`. The access list must allow `10.20.0.0/16`.
+5. The answer returns over the tunnel and the resolver gives it to the EC2 instance.
+
+| | Lab to AWS | AWS to lab |
+|---|---|---|
+| Who asks | Lab client | EC2 instance |
+| Lab-side component | Unbound domain override | Unbound host override and access list |
+| AWS-side component | Inbound endpoint and private hosted zone | Outbound endpoint and forwarding rule |
+| Transport | IPsec tunnel | IPsec tunnel |
+
 pfSense settings used: DNS Resolver enabled on all interfaces, outgoing interface LAN, host override `ubuntu.onprem.lab.internal` -> `10.10.1.100`, domain override `aws.lab.internal` -> inbound endpoint IP, access list allowing `10.20.0.0/16`, and an IPsec-tab firewall rule allowing `10.20.0.0/16` to the lab networks.
 
 Verified both directions:

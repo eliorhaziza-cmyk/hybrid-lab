@@ -36,11 +36,10 @@ flowchart LR
 ```
 ansible/               Stage 4: roles and playbook for the on-prem Ubuntu VM
 terraform/
-  stage2-bgp/          VPN with two tunnels and BGP (the base lab, unchanged by Stage 3)
+  stage2-bgp/          VPN with two tunnels and BGP by static IPs set (the base lab, unchanged by Stage 3)
   stage3-hybrid-dns/   Same stack plus hybrid DNS (Route 53 Resolver) in dns.tf
-docs/TROUBLESHOOTING.md
-.claude/skills/hybrid-lab/   Claude Code skill that captures this lab's workflow and gotchas
-```
+Hybrid DNS on AWS lets on-premises networks and Amazon VPCs resolve each other's private domains bidirectionally—usually using Amazon Route 53 Resolver endpoints over AWS Direct Connect or Site-to-Site VPN, as detailed in the AWS Prescriptive Guidance multi-account hybrid DNS pattern.
+docs/TROUBLESHOOTING.md ```
 Each folder is a complete, independent Terraform stack with its own state. Apply **one at a time**:
 destroy `stage2-bgp` before applying `stage3-hybrid-dns`, and the other way round.
 The inside tunnel networks and pre-shared keys are the same in both, so pfSense only needs the two

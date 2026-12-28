@@ -25,6 +25,7 @@ Read the repo's `README.md` and `docs/TROUBLESHOOTING.md` (34 numbered problems 
 2. `terraform/stage2-bgp`: dual tunnels + BGP, failover test via Status > IPsec > Disconnect.
 3. `terraform/stage3-hybrid-dns`: Stage 2 plus Route 53 Resolver (inbound + outbound endpoints, forward rule `onprem.lab.internal` to 10.10.1.1:53, private zone `aws.lab.internal`). Screenshots live in `terraform/stage3-hybrid-dns/docs/images/`.
 4. `ansible/`: roles `baseline` and `web`, inventory `ubuntu-lan1 ansible_connection=local`.
+5. BGP path policy (pfSense only): `PRIMARY-IN` local-pref 200 inbound on 169.254.10.1, `BACKUP-OUT` AS-path prepend `65000 65000 65000` outbound on 169.254.11.1. In the route-map form set AS Path Action to the prepend option, not Match. Prove the path with `tcpdump -ni enc0 icmp and host <EC2 IP>` and match SPIs to Status > IPsec > SADs; interface counters are unreliable (dpinger pings on ipsec2). Failover gap about 23 s (BGP hold time).
 
 ## Rebuild checklist (after each `terraform apply`)
 Only the two AWS tunnel public IPs change. Update pfSense Phase 1 Remote Gateway for tunnel 1 and tunnel 2, then verify:

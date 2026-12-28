@@ -60,3 +60,11 @@ Problems hit while building the lab, with cause and fix.
 |---|---|---|---|
 | 33 | Dry run (`--check`) failed on "Could not find the requested service chrony/nginx" | Check mode installs nothing, so the service does not exist yet when the service task looks for it | Added `ignore_errors: "{{ ansible_check_mode }}"` to the service tasks and the nginx reload handler |
 | 34 | Timezone task would report `changed` on every run | The VM reports `Etc/UTC` while the default was `UTC` | Set the default to `Etc/UTC` so the second run reports `changed=0` |
+
+## Stage 5 (BGP primary/backup)
+
+| # | Problem | Cause | Fix |
+|---|---|---|---|
+| 35 | Route-map `BACKUP-OUT` showed `match as-path none` and no set clause, so no prepend appeared in `advertised-routes` | "AS Path Action" was left on "Match AS Path", so the Set AS List value was ignored and the default "none" was saved as a match that matches nothing | Changed the action to the prepend option, saved and applied; checked with `show route-map BACKUP-OUT`, then attached it outbound and ran `clear ip bgp <neighbor> soft out` |
+| 36 | `ipsec2` interface counters grew faster than `ipsec1` during a ping test, suggesting the wrong path | The VTI counters were not reliable for this, and `ipsec2` also carries pfSense gateway monitoring pings (about 2 per second) | Used `tcpdump -ni enc0 ... icmp and host <EC2 IP>` and matched the SPIs to the SAD and Overview pages |
+

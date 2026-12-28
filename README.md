@@ -207,7 +207,7 @@ Inside addresses and PSKs are pinned, so only the AWS public tunnel IPs change:
 - Phase 1 Remote Gateway for tunnel 2 (`tunnel2_aws_ip`)
 
 ### Not done yet
-Preferring tunnel 1 as primary path, hybrid DNS, Ansible, monitoring.
+Hybrid DNS, Ansible, monitoring and the primary/backup preference were added in later stages (3, 4 and 5).
 
 ## Stage 3: hybrid DNS (Route 53 Resolver)
 
@@ -302,6 +302,53 @@ Verified:
 
 Recovery tested on 2026-12-27 on the lab VM after reverting it to a VMware snapshot taken before Ansible was used (no repo clone, nginx and the baseline packages missing): `git clone` then `bash hybrid-lab/ansible/bootstrap.sh` gave `changed=5` on the first run and `changed=0` on the second, with the landing page served and nginx and chrony active. The Ubuntu `ansible` package (not only `ansible-core`) is used because it bundles the `community.general` collection that the timezone task needs.
 
+Drift test (2026-12-27): the landing page was overwritten, nginx stopped, `htop` removed and `/etc/motd` edited by hand. One playbook run reported `changed=5` and restored all four (plus the nginx reload handler); the next run reported `changed=0`.
+
+## Stage 5: BGP primary/backup path policy
+
+Both tunnels carried equal routes, so FRR picked tunnel 1 only as a tie-break ("older path"). Policy now makes tunnel 1 the primary path and tunnel 2 the backup, in both directions. No Terraform change: this is pfSense (FRR) configuration only.
+
+| Direction | Tool | Where |
+|---|---|---|
+| Lab to AWS | Local preference 200 on routes learned from tunnel 1 | Route-map `PRIMARY-IN`, inbound on neighbor `169.254.10.1` |
+| AWS to lab | AS-path prepend `65000 65000 65000` on routes advertised over tunnel 2 | Route-map `BACKUP-OUT`, outbound on neighbor `169.254.11.1` |
+
+Local preference is only meaningful inbound (it is never sent to an eBGP peer). The prepend has to be outbound, because it changes what AWS sees when it chooses the return path.
+
+pfSense settings: Services > FRR Global/Zebra > Route Maps.
+- `PRIMARY-IN`: permit, sequence 10, Set Local Preference `200`.
+- `BACKUP-OUT`: permit, sequence 10, BGP AS Paths: AS Path Action set to the **prepend** option (not "Match AS Path"), Set AS List `65000 65000 65000`.
+- Attach both under Services > FRR BGP > Neighbors, then apply and refresh with `clear ip bgp * soft`.
+
+Checks (`vtysh -c "..."` in Diagnostics > Command Prompt):
+- `show route-map BACKUP-OUT` shows no match clause and `as-path prepend 65000 65000 65000`.
+- `show ip bgp 10.20.0.0/16` shows `localpref 200` on the tunnel 1 path, marked best (Local Pref), and no longer `multipath`.
+- `show ip bgp neighbors 169.254.11.1 advertised-routes` shows the lab prefixes with `65000 65000 65000`; the list for `169.254.10.1` has no prepend.
+- `show ip route 10.20.0.0/16` shows `169.254.10.1 via ipsec1`.
+
+### Proving which tunnel carries the ping
+The FRR and kernel interface counters were not reliable here (`ipsec2` also carries pfSense gateway monitoring pings, about two per second). A capture on the IPsec capture point shows the SPI of the tunnel each packet used:
+```
+timeout 15 tcpdump -ni enc0 -c 10 icmp and host <EC2 private IP>
+```
+Match the SPIs to Status > IPsec > SADs (outbound and inbound SPI per peer) and to Status > IPsec > Overview (peer IP per tunnel). Requests carried the tunnel 1 outbound SPI and replies the tunnel 1 inbound SPI, so both directions used tunnel 1. SPIs change after a renegotiation or rekey, so capture and check the SAD page in the same session.
+
+### Failover test result
+A continuous ping from the Ubuntu VM to the test EC2 instance, with tunnel 1 disconnected from Status > IPsec and reconnected later:
+
+| Phase | Result |
+|---|---|
+| Before | Replies on tunnel 1, about 66 ms |
+| Tunnel 1 disconnected | 23 consecutive pings lost (about 23 s), then traffic resumed on tunnel 2 (SPIs changed) |
+| Tunnel 1 reconnected | One ping lost around the switch back; the route returned to `169.254.10.1 via ipsec1` with no manual action |
+| After | `show ip bgp summary`: both neighbors Established; capture shows tunnel 1 SPIs in both directions |
+
+Total for the run: 284 sent, 260 received (8.45% loss), all from the single outage. Latency was elevated for a while after the switch back and settled to normal.
+
+### Limits and ideas
+- The 23 second gap is roughly the BGP hold time (the sessions wait for missed keepalives). Lowering the keepalive and hold timers on the pfSense neighbors, or using BFD, would shorten it; AWS caps how low the negotiated value can go.
+- Failback is automatic because local preference always favors tunnel 1 once its route returns.
+
 ## Backup and recovery
 
 A VMware snapshot is not a backup: it is stored inside the VM's own folder, so deleting the VM deletes its snapshots as well. Each part of the lab is recovered a different way.
@@ -348,7 +395,6 @@ pfSense (IPsec VTI, FRR BGP, DNS overrides, firewall rules) is configured throug
 See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Next steps
-1. Primary/backup path preference (local preference)
 2. Extend Ansible to more hosts, including the EC2 instance
 3. Prometheus and Grafana monitoring across both sides
 4. Optional: Proxmox/KVM, k3s, Active Directory with Entra sync, backups to S3

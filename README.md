@@ -1,8 +1,7 @@
 # Hybrid Lab: On-Prem (VMware + pfSense) to AWS Site-to-Site VPN
 
-A home lab that imitates "experience with on-premise infrastructure" for a cloud / network cloud engineer role.
-An on-prem network (VMware Workstation, pfSense firewall/router, Ubuntu server) is connected to an AWS VPC
-over an IPsec VPN (IKEv2, routed VTI). The AWS side is built with Terraform.
+A home lab that imitates hybrid lab (on-premise infrastructure connected to AWS by IPsec" for a cloud / network cloud engineer role.
+An on-prem network (VMware Workstation pro, pfSense firewall/router, Ubuntu server) that connected to an AWS VPC over an IPsec VPN (IKEv2, routed VTI). The AWS side is built with Terraform.
 
 
 

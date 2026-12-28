@@ -428,6 +428,13 @@ Verify:
 
 Idempotency: the second playbook run reports `changed=0`.
 
+HTTP check: Terraform opens port 80 from the lab networks and starts a small test web page (`lab-web`, Python's built-in web server, because the private VPC has no NAT for package downloads). The blackbox `http_2xx` probe requests `http://<EC2 private IP>/` across the VPN, so no public IP is needed. Two dashboard panels show UP/DOWN, the response time and the HTTP status code.
+
+Validation tests (2026-12-29):
+- Stopping `lab-web` on the EC2 instance turned the HTTP panel to DOWN within a few seconds while both ping targets stayed UP; starting it again restored it within a few seconds. This separates "the web server is down" from "the network is down".
+
+Note: this check measures availability and response time, not traffic volume. Bytes and requests per second need the node exporter on the EC2 instance (phase B).
+
 Not done yet:
 - Node exporter on pfSense and on the EC2 instance (needs a security group rule for port 9100 in Terraform).
 - VPN tunnel state from CloudWatch through an exporter (needs AWS credentials).

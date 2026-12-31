@@ -321,7 +321,7 @@ Run (on the Ubuntu VM):
 sudo apt update && sudo apt install -y ansible git
 git clone https://github.com/eliorhaziza-cmyk/hybrid-lab.git
 cd hybrid-lab/ansible
-ansible all -m ping
+ansible onprem -m ping
 ansible-playbook playbooks/site.yml --check --diff -K   # dry run
 ansible-playbook playbooks/site.yml -K                  # apply
 ansible-playbook playbooks/site.yml -K                  # again: changed=0
@@ -336,6 +336,31 @@ Verified:
 Recovery tested on 2026-12-27 on the lab VM after reverting it to a VMware snapshot taken before Ansible was used (no repo clone, nginx and the baseline packages missing): `git clone` then `bash hybrid-lab/ansible/bootstrap.sh` gave `changed=5` on the first run and `changed=0` on the second, with the landing page served and nginx and chrony active. The Ubuntu `ansible` package (not only `ansible-core`) is used because it bundles the `community.general` collection that the timezone task needs.
 
 Drift test (2026-12-27): the landing page was overwritten, nginx stopped, `htop` removed and `/etc/motd` edited by hand. One playbook run reported `changed=5` and restored all four (plus the nginx reload handler); the next run reported `changed=0`.
+
+### Ansible on the AWS side (over the VPN)
+
+The same Ubuntu VM also configures the test EC2 instance (Amazon Linux 2023) through the tunnel: inventory group `[aws]` (`lab-ec2`, `10.20.1.50` pinned by Terraform, user `ec2-user`, key pair `hybrid-lab`) and its own playbook `ansible/playbooks/aws.yml`. It is separate from `site.yml`, so recovering the on-prem VM never depends on AWS being up.
+
+| Role | What it does |
+|---|---|
+| `ec2_baseline` | Sets the timezone, keeps chrony running, writes the MOTD |
+| `ec2_web` | Keeps the test page, the `lab-web` systemd unit and the service in the desired state (a handler restarts the service when the unit changes) |
+
+The VPC has no NAT, so these roles install no packages (`dnf` cannot reach the internet); they only manage what is already on the AMI. Terraform `user_data` still builds the first version of the page and service, so a fresh instance works on its own, and Ansible then takes over. The SSH key has a passphrase, so load it once per session with `eval "$(ssh-agent -s)"` and `ssh-add ~/.ssh/id_ed25519`. After a rebuild the host key changes: run `ssh-keygen -R 10.20.1.50`.
+```bash
+ansible aws -m ping                                  # pong over the VPN
+ansible-playbook playbooks/aws.yml --check --diff    # dry run
+ansible-playbook playbooks/aws.yml                   # apply (no -K: ec2-user has passwordless sudo)
+ansible-playbook playbooks/aws.yml                   # again: changed=0
+```
+
+Verified (2026-12-31): the dry run and the first apply reported `changed=3`, the second apply `ok=8 changed=0 failed=0`.
+
+Drift test: the web service was stopped and the page overwritten by hand on the EC2 instance. The Grafana HTTP panel turned DOWN while both ping targets and both DNS checks stayed UP (so the network was fine and only the application was broken). One run of `aws.yml` reported `changed=2` (page and service), `curl http://10.20.1.50/` returned the managed page again and the panel went back to UP.
+
+![Grafana during the drift test: the HTTP check is DOWN while the ping and DNS checks are UP](terraform/stage3-hybrid-dns/docs/images/ansible-ec2-drift-down.png)
+
+![Grafana after Ansible repaired the EC2 web service: the HTTP check is UP again](terraform/stage3-hybrid-dns/docs/images/ansible-ec2-drift-up.png)
 
 ## Stage 5: BGP primary/backup path policy
 
@@ -539,7 +564,7 @@ pfSense (IPsec VTI, FRR BGP, DNS overrides, firewall rules) is configured throug
 See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Next steps
-1. Extend Ansible to more hosts, including the EC2 instance
+1. Extend Ansible to more hosts (a second on-prem VM); use it to deploy node exporter to the EC2 instance (monitoring phase B)
 2. Monitoring phase B and C: node exporter on pfSense and EC2, CloudWatch VPN tunnel metrics, probe alerts and Alertmanager
 3. Optional: Proxmox/KVM, k3s, Active Directory with Entra sync, backups to S3
 

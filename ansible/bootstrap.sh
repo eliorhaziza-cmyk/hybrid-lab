@@ -18,7 +18,7 @@ sudo apt-get update
 sudo apt-get install -y ansible git
 
 echo "==> Connectivity check"
-ansible all -m ping
+ansible onprem -m ping
 
 echo "==> Applying the playbook (enter the sudo password when asked)"
 ansible-playbook playbooks/site.yml -K

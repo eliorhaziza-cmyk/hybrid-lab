@@ -10,7 +10,7 @@ sudo apt update && sudo apt install -y ansible git
 git clone https://github.com/eliorhaziza-cmyk/hybrid-lab.git
 cd hybrid-lab/ansible
 
-ansible all -m ping                                   # connectivity check
+ansible onprem -m ping                                # connectivity check
 ansible-playbook playbooks/site.yml --check --diff -K  # dry run, shows what would change
 ansible-playbook playbooks/site.yml -K                 # apply (-K asks for the sudo password)
 ansible-playbook playbooks/site.yml -K                 # again: should report changed=0 (idempotent)

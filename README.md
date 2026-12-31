@@ -459,6 +459,18 @@ Then check `show ip bgp summary` (two Established neighbors), `show ip route 10.
 
 Changing a pinned IP on a running stack makes Terraform replace the instance or the endpoint, so apply these variables to a freshly applied stack, not to one in use.
 
+### Rebuild test with pinned IPs (2026-12-31)
+
+The stack was destroyed (20 resources) and applied again from the updated `.tf` files (`terraform plan`: 20 to add, EC2 `10.20.1.50`, inbound endpoints `10.20.1.10` and `10.20.2.10`). The only manual change on pfSense was the two new tunnel public IPs.
+
+Results:
+- Ping from the Ubuntu VM to `10.20.1.50`: 0% loss, about 66 ms, TTL 126 (through the tunnel).
+- `curl http://10.20.1.50/` returned the test page: the `lab-web` service came up by itself from `user_data`, with no manual fix on the instance.
+- The monitoring probe target changed from the old EC2 address to `10.20.1.50` by running the playbook once with `-e monitoring_ec2_ip=10.20.1.50 -K` (the role default now matches the pin, so later runs do not need the override).
+- All Prometheus targets and the dashboard panels came back UP.
+
+The playbook needs the sudo password: run it with `-K` when the cached sudo credentials have expired (`sudo: a password is required`).
+
 ## Backup and recovery
 
 A VMware snapshot is not a backup: it is stored inside the VM's own folder, so deleting the VM deletes its snapshots as well. Each part of the lab is recovered a different way.

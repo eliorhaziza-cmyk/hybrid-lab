@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+groups:
+  - name: hybrid-lab-disk
+    rules:
+      - alert: DiskUsageHigh
+        expr: (1 - node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"} / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"}) * 100 > {{ monitoring_disk_warn_percent }}
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Root disk above {{ monitoring_disk_warn_percent }}% on {% raw %}{{ $labels.instance }}{% endraw %}"
+          description: "Used: {% raw %}{{ $value | printf \"%.1f\" }}{% endraw %}%. Extend the logical volume or clean up."
+
+      - alert: DiskUsageCritical
+        expr: (1 - node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"} / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"}) * 100 > {{ monitoring_disk_crit_percent }}
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Root disk above {{ monitoring_disk_crit_percent }}% on {% raw %}{{ $labels.instance }}{% endraw %}"
+          description: "Used: {% raw %}{{ $value | printf \"%.1f\" }}{% endraw %}%. Prometheus and Grafana can stop working when the disk is full."

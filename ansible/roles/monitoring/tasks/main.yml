@@ -59,6 +59,16 @@
     mode: "0644"
   notify: Restart blackbox exporter
 
+- name: Configure the Prometheus alert rules (checked with promtool before they are installed)
+  ansible.builtin.template:
+    src: alerts.yml.j2
+    dest: /etc/prometheus/alerts.yml
+    mode: "0644"
+    validate: promtool check rules %s
+  notify: Restart prometheus
+  # In --check mode promtool is not installed yet on a fresh machine; that is expected.
+  ignore_errors: "{{ ansible_check_mode }}"
+
 - name: Configure Prometheus scrape jobs
   ansible.builtin.template:
     src: prometheus.yml.j2

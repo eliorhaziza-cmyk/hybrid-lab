@@ -15,3 +15,7 @@ monitoring_dns_onprem_name: ubuntu.onprem.lab.internal
 
 # Extra node exporter targets (added in phase B), for example ["10.10.1.1:9100", "10.20.1.101:9100"].
 monitoring_extra_node_targets: []
+
+# Disk usage alert thresholds (percent of the root filesystem). The alerts fire after 5 minutes above the value.
+monitoring_disk_warn_percent: 80
+monitoring_disk_crit_percent: 90

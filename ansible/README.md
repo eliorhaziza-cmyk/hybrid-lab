@@ -28,19 +28,36 @@ The script installs Ansible, checks connectivity, applies the playbook and runs 
 Restored: baseline packages, timezone, chrony, MOTD, nginx and the landing page.
 Not restored: personal files, `~/.ssh` keys (back up the EC2 private key separately), and anything configured by hand that is not in a role.
 
+## Manage the AWS EC2 instance (over the VPN)
+The same Ubuntu VM also configures the test EC2 instance (Amazon Linux 2023) through the tunnel, with its own playbook `playbooks/aws.yml` and the `[aws]` inventory group (`ec2-user`, SSH key pair `hybrid-lab`, address `10.20.1.50` pinned by Terraform). It is separate from `site.yml` so that recovering the on-prem VM does not depend on AWS being up.
+
+The VPC has no NAT, so the EC2 roles install no packages: `ec2_baseline` sets the timezone, keeps chrony running and writes the MOTD; `ec2_web` keeps the test page, the `lab-web` systemd unit and the service in the desired state.
+```bash
+cd ~/hybrid-lab/ansible
+ansible aws -m ping                                  # SSH over the VPN works (first time: type yes, or it is accepted automatically)
+ansible-playbook playbooks/aws.yml --check --diff    # dry run
+ansible-playbook playbooks/aws.yml                   # apply (no -K needed: ec2-user has passwordless sudo)
+ansible-playbook playbooks/aws.yml                   # again: changed=0
+curl http://10.20.1.50/
+```
+After `terraform destroy` and `apply` the host key changes: run `ssh-keygen -R 10.20.1.50` first.
+
 ## Layout
 ```
 ansible/
   ansible.cfg
-  inventory.ini
+  inventory.ini        [onprem] ubuntu-lan1 (local), [aws] lab-ec2 (SSH over the VPN)
   bootstrap.sh         one-command recovery (install Ansible, apply, re-apply)
-  playbooks/site.yml
+  playbooks/site.yml   on-prem VM
+  playbooks/aws.yml    EC2 instance
   roles/
     baseline/  (defaults, tasks)
     web/       (tasks, handlers, templates)
+    monitoring/
+    ec2_baseline/  (defaults, tasks)
+    ec2_web/       (defaults, tasks, handlers, templates)
 ```
 
 ## Ideas to extend
 - Add a second VM to `[onprem]` and run the same playbook against both.
-- Manage the AWS test EC2 over the VPN (Amazon Linux uses dnf, so add OS-family conditionals).
 - Add `ansible-lint` and a `--check` run to CI.

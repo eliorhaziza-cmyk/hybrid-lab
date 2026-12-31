@@ -1,0 +1,9 @@
+---
+# Kept separate from site.yml on purpose: the AWS side only exists while the Terraform stack is applied,
+# so recovering the on-prem VM (bootstrap.sh) must not depend on it.
+- name: Configure the AWS test EC2 instance over the VPN
+  hosts: aws
+  become: true
+  roles:
+    - ec2_baseline
+    - ec2_web

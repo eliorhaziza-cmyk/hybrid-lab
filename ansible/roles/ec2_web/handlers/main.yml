@@ -1,0 +1,6 @@
+---
+- name: Reload systemd and restart lab-web
+  ansible.builtin.systemd:
+    name: lab-web
+    state: restarted
+    daemon_reload: true

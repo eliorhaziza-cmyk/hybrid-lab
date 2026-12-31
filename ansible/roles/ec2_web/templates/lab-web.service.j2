@@ -1,0 +1,8 @@
+[Unit]
+Description=Lab test web page
+After=network.target
+[Service]
+ExecStart=/usr/bin/python3 -m http.server {{ ec2_web_port }} --directory {{ ec2_web_root }}
+Restart=always
+[Install]
+WantedBy=multi-user.target

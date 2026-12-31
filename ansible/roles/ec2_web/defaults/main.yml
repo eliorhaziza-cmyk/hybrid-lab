@@ -1,0 +1,3 @@
+---
+ec2_web_root: /srv/www
+ec2_web_port: 80

@@ -441,10 +441,30 @@ Note: this check measures availability and response time, not traffic volume. By
 
 Disk space: the 10 GB root volume reached 90% after the monitoring stack was installed; the unallocated space in the volume group was added to it with `lvextend` (see troubleshooting entry 42). Prometheus data itself stays small (about 19 MB after a day).
 
+### Disk usage alerts
+
+Prometheus loads `/etc/prometheus/alerts.yml` (template `ansible/roles/monitoring/templates/alerts.yml.j2`, checked with `promtool check rules` before it is installed). Two rules watch the root filesystem of the monitoring VM:
+
+| Alert | Fires when | Severity |
+|---|---|---|
+| `DiskUsageHigh` | root disk above 80% for 5 minutes | warning |
+| `DiskUsageCritical` | root disk above 90% for 5 minutes | critical |
+
+The thresholds are role variables (`monitoring_disk_warn_percent`, `monitoring_disk_crit_percent`). The dashboard disk panel draws the 80% and 90% lines, and an "Active alerts" panel counts the firing alerts (`count(ALERTS{alertstate="firing"}) or vector(0)`). Prometheus shows the rule state at `http://10.10.1.100:9090/classic/alerts`. There is no Alertmanager, so nothing is sent by email or chat; the alerts are visible in Prometheus and on the dashboard.
+
+A real incident proved them (2026-12-31): after the Ubuntu VM was reverted to an older VMware snapshot, the root logical volume was back to 10 GB (the earlier `lvextend` lived only in the reverted state), the disk was at 90% and both alerts fired by themselves. After `sudo lvextend -r -l +100%FREE /dev/ubuntu-vg/ubuntu-lv` the disk dropped to about 50% and the alerts cleared within a few minutes.
+
+![Grafana dashboard with the Active alerts panel showing 2 firing alerts while the root disk is above the 90% line](terraform/stage3-hybrid-dns/docs/images/monitoring-disk-alerts-firing.png)
+
+![Grafana dashboard after extending the logical volume: disk about 50%, Active alerts at 0](terraform/stage3-hybrid-dns/docs/images/monitoring-disk-alerts-cleared.png)
+
+![Prometheus alerts page with DiskUsageCritical and DiskUsageHigh inactive](terraform/stage3-hybrid-dns/docs/images/monitoring-prometheus-alerts-inactive.png)
+
 Not done yet:
 - Node exporter on pfSense and on the EC2 instance (needs a security group rule for port 9100 in Terraform).
 - VPN tunnel state from CloudWatch through an exporter (needs AWS credentials).
-- Alert rules.
+- Alerts for the probes (ping, DNS, HTTP down) and notifications through Alertmanager.
+- Growing the logical volume automatically with Ansible, so a snapshot revert cannot bring the small disk back.
 
 ## Rebuild after terraform destroy and apply
 
@@ -520,7 +540,7 @@ See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Next steps
 1. Extend Ansible to more hosts, including the EC2 instance
-2. Monitoring phase B and C: node exporter on pfSense and EC2, CloudWatch VPN tunnel metrics, alerts
+2. Monitoring phase B and C: node exporter on pfSense and EC2, CloudWatch VPN tunnel metrics, probe alerts and Alertmanager
 3. Optional: Proxmox/KVM, k3s, Active Directory with Entra sync, backups to S3
 
 ## Security notes
